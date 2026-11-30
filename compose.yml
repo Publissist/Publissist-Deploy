@@ -11,6 +11,8 @@ name: publissist
 
 x-backend: &backend
   image: ${PUBLISSIST_REGISTRY:-hub.rahona.app:8443/publissist}/backend:${PUBLISSIST_VERSION:-latest}
+  # Une mise à jour tire toujours l'image : `latest` désigne la dernière, pas celle du serveur.
+  pull_policy: always
   restart: unless-stopped
   environment:
     NODE_ENV: production
@@ -24,6 +26,7 @@ x-backend: &backend
 services:
   backoffice:
     image: ${PUBLISSIST_REGISTRY:-hub.rahona.app:8443/publissist}/backoffice:${PUBLISSIST_VERSION:-latest}
+    pull_policy: always
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://api:3000

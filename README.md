@@ -59,9 +59,10 @@ Avec un reverse proxy lui-même en conteneur, le back-office se joint par le ré
 ## Mettre à jour
 
 ```bash
-docker compose pull
 docker compose up -d
 ```
+
+Le compose tire toujours l'image de la version demandée avant de démarrer.
 
 L'API et le worker appliquent eux-mêmes les changements de base à leur démarrage. Une mise à jour qui échouerait sur ce point s'arrête sans rien modifier, et le dit dans ses journaux (`docker compose logs api`).
 
