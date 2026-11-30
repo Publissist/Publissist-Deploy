@@ -73,11 +73,28 @@ Pour rester sur une version choisie, donner son numéro à `PUBLISSIST_VERSION` 
 
 ## Sauvegarder
 
-Toutes les données de l'instance sont dans la base :
+Toutes les données de l'instance sont dans la base. Une sauvegarde est un export de cette base :
 
 ```bash
-docker compose exec -T postgres pg_dump -U publissist -d publissist --format=custom > publissist-$(date +%F).dump
+docker compose exec -T postgres pg_dump -U publissist -d publissist --format=custom --no-owner --no-acl \
+  | gzip > publissist-$(date +%F).dump.gz
 ```
+
+À lancer chaque nuit (tâche planifiée du serveur, ou sauvegarde de base de votre panneau d'hébergement : base `publissist`, utilisateur `publissist`, service `postgres`), et à copier hors du serveur. Une sauvegarde gardée sur le seul serveur protège d'une erreur, pas de la perte du serveur.
+
+## Restaurer
+
+Sur une instance arrêtée, base vide :
+
+```bash
+docker compose stop api worker backoffice
+docker compose exec -T postgres dropdb -U publissist --if-exists publissist
+docker compose exec -T postgres createdb -U publissist publissist
+gunzip -c publissist-AAAA-MM-JJ.dump.gz | docker compose exec -T postgres pg_restore -U publissist -d publissist --no-owner --no-acl
+docker compose up -d
+```
+
+L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'aurait pas encore. Une restauration se vérifie avant d'en avoir besoin : restaurer la dernière sauvegarde dans une base jetable, puis comparer ses tables et leurs lignes à celles de l'instance.
 
 ---
 
