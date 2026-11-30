@@ -8,7 +8,7 @@ Ce qu'il faut pour installer Publissist sur un serveur : un fichier Compose, ses
 
 | Conteneur | Rôle | Exposé |
 |-----------|------|--------|
-| `backoffice` | L'interface, et le relais de `/api/` vers l'API | un port du serveur (`PUBLISSIST_PORT`, 8080 par défaut) |
+| `backoffice` | L'interface, et le relais de `/api/` vers l'API | oui, par le reverse proxy du serveur |
 | `api` | L'API | non |
 | `worker` | Les tâches de fond | non |
 | `postgres` | La base de l'instance, dans le volume `postgres_data` | non |
@@ -44,15 +44,16 @@ curl http://127.0.0.1:8080/health        # le back-office répond, et dit sa ver
 curl http://127.0.0.1:8080/api/status    # l'API répond, et dit si elle joint sa base
 ```
 
-Reste à faire pointer le domaine de l'instance sur le port du back-office, dans le reverse proxy du serveur :
+Reste à faire pointer le domaine de l'instance sur le back-office. Deux cas, selon le reverse proxy du serveur :
+
+**Installé sur le serveur lui-même (Caddy, nginx).** `.env.example` est réglé pour ce cas : `COMPOSE_FILE` y ajoute `compose.port.yml`, qui publie le back-office sur `127.0.0.1:8080`.
 
 | Reverse proxy | Réglage |
 |---------------|---------|
 | Caddy | `publissist.exemple.fr { reverse_proxy 127.0.0.1:8080 }` |
 | nginx | `location / { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }` |
-| Traefik, ou un panneau qui le pilote | un routeur sur le domaine, vers le service `backoffice`, port `80` |
 
-Avec un reverse proxy lui-même en conteneur, le back-office se joint par le réseau Docker plutôt que par un port du serveur : rattacher le service `backoffice` au réseau du reverse proxy, et retirer sa section `ports`.
+**En conteneur (Traefik, ou un panneau d'hébergement qui le pilote : Dokploy, Coolify, Portainer).** Aucun port ne se publie : retirer `COMPOSE_FILE`, `PUBLISSIST_BIND` et `PUBLISSIST_PORT` de `.env`, et donner au reverse proxy le domaine de l'instance, vers le service `backoffice`, port `80`. Un panneau d'hébergement prend `compose.yml` tel quel et rattache lui-même le service à son réseau.
 
 ---
 
@@ -86,6 +87,7 @@ docker compose exec -T postgres pg_dump -U publissist -d publissist --format=cus
 |----------|---------|--------|------|
 | `POSTGRES_PASSWORD` | **oui** | — | Mot de passe de la base |
 | `PUBLISSIST_VERSION` | non | `latest` | Version des images |
-| `PUBLISSIST_BIND` | non | `127.0.0.1` | Adresse du serveur où le back-office écoute |
-| `PUBLISSIST_PORT` | non | `8080` | Port du serveur où le back-office écoute |
+| `COMPOSE_FILE` | non | `compose.yml` | `compose.yml:compose.port.yml` pour publier le back-office sur un port du serveur |
+| `PUBLISSIST_BIND` | non | `127.0.0.1` | Avec `compose.port.yml` : adresse du serveur où le back-office écoute |
+| `PUBLISSIST_PORT` | non | `8080` | Avec `compose.port.yml` : port du serveur où le back-office écoute |
 | `PUBLISSIST_REGISTRY` | non | `hub.rahona.app:8443/publissist` | Registre d'images |

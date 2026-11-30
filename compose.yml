@@ -3,9 +3,14 @@ name: publissist
 # ===========================================
 # Publissist — installation sur un serveur
 # ===========================================
-# Une instance tient en quatre conteneurs et n'expose qu'un port : celui du back-office, qui sert
-# l'interface et relaie `/api/` vers l'API. Le reverse proxy du serveur (Traefik, Caddy, nginx,
-# celui d'un panneau d'hébergement…) y fait pointer le domaine de l'instance, en HTTPS.
+# Une instance tient en quatre conteneurs et n'expose qu'un service : le back-office, qui sert
+# l'interface et relaie `/api/` vers l'API. Le reverse proxy du serveur y fait pointer le domaine
+# de l'instance, en HTTPS.
+#
+# Ce fichier ne publie aucun port : un reverse proxy en conteneur (Traefik, ou le panneau
+# d'hébergement qui le pilote) joint le service `backoffice` sur le port 80 par son réseau. Pour
+# un reverse proxy installé sur le serveur lui-même (Caddy, nginx), `compose.port.yml` publie ce
+# port sur le serveur.
 #
 # Les réglages se lisent dans `.env`, à côté de ce fichier (modèle : `.env.example`).
 
@@ -30,8 +35,6 @@ services:
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://api:3000
-    ports:
-      - '${PUBLISSIST_BIND:-127.0.0.1}:${PUBLISSIST_PORT:-8080}:80'
     networks:
       - publissist
 

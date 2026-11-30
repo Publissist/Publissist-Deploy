@@ -1,0 +1,11 @@
+# Publie le back-office sur un port du serveur, pour un reverse proxy installé sur le serveur
+# lui-même (Caddy, nginx). Par défaut, il n'est joignable que depuis le serveur.
+#
+#   docker compose -f compose.yml -f compose.port.yml up -d
+#
+# ou, une fois pour toutes, `COMPOSE_FILE=compose.yml:compose.port.yml` dans `.env`.
+
+services:
+  backoffice:
+    ports:
+      - '${PUBLISSIST_BIND:-127.0.0.1}:${PUBLISSIST_PORT:-8080}:80'
