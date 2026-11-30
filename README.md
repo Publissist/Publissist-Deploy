@@ -33,7 +33,9 @@ docker login hub.rahona.app:8443
 
 # 2. Poser les réglages
 cp .env.example .env
-#    puis renseigner POSTGRES_PASSWORD dans .env (openssl rand -hex 32)
+#    puis renseigner dans .env :
+#    - POSTGRES_PASSWORD et INSTANCE_SECRET, chacun engendré par openssl rand -hex 32 ;
+#    - PUBLIC_URL, l'adresse de l'instance (https://publissist.example.org)
 
 # 3. Démarrer
 docker compose up -d
@@ -54,6 +56,14 @@ Reste à faire pointer le domaine de l'instance sur le back-office. Deux cas, se
 | nginx | `location / { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }` |
 
 **En conteneur (Traefik, ou un panneau d'hébergement qui le pilote : Dokploy, Coolify, Portainer).** Aucun port ne se publie : retirer `COMPOSE_FILE`, `PUBLISSIST_BIND` et `PUBLISSIST_PORT` de `.env`, et donner au reverse proxy le domaine de l'instance, vers le service `backoffice`, port `80`. Un panneau d'hébergement prend `compose.yml` tel quel et rattache lui-même le service à son réseau.
+
+---
+
+## Premier lancement
+
+À la première visite de l'instance, l'assistant de mise en route crée le compte du propriétaire, sa première organisation et son premier projet. Il ne s'ouvre qu'une fois : dès qu'un compte existe, on rejoint l'instance sur invitation d'un administrateur.
+
+Les propriétaires et les administrateurs activent la double authentification (application TOTP) avant d'aller plus loin.
 
 ---
 
@@ -94,6 +104,8 @@ gunzip -c publissist-AAAA-MM-JJ.dump.gz | docker compose exec -T postgres pg_res
 docker compose up -d
 ```
 
+`pg_restore` peut signaler que le rôle `publissist_tenant` n'existe pas : une sauvegarde n'emporte pas les rôles de PostgreSQL. L'API le recrée à son démarrage, avec les droits et les règles qui cloisonnent les organisations.
+
 L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'aurait pas encore. Une restauration se vérifie avant d'en avoir besoin : restaurer la dernière sauvegarde dans une base jetable, puis comparer ses tables et leurs lignes à celles de l'instance.
 
 ---
@@ -103,6 +115,10 @@ L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'a
 | Variable | Requise | Défaut | Rôle |
 |----------|---------|--------|------|
 | `POSTGRES_PASSWORD` | **oui** | — | Mot de passe de la base |
+| `PUBLIC_URL` | **oui** | — | Adresse publique de l'instance, sans barre finale : base des liens d'invitation et des retours de Google et GitHub, seule origine admise pour les requêtes qui écrivent |
+| `INSTANCE_SECRET` | **oui** | — | Clé de l'instance, 32 caractères au moins : elle chiffre les secrets gardés en base. À sauvegarder avec la base ; la perdre oblige chaque membre à réactiver sa double authentification |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | non | — | Connexion par Google : client OAuth « Application Web », URI de redirection `<PUBLIC_URL>/api/auth/oauth/google/callback` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | non | — | Connexion par GitHub : OAuth App, URL de rappel `<PUBLIC_URL>/api/auth/oauth/github/callback` |
 | `PUBLISSIST_VERSION` | non | `latest` | Version des images |
 | `COMPOSE_FILE` | non | `compose.yml` | `compose.yml:compose.port.yml` pour publier le back-office sur un port du serveur |
 | `PUBLISSIST_BIND` | non | `127.0.0.1` | Avec `compose.port.yml` : adresse du serveur où le back-office écoute |
