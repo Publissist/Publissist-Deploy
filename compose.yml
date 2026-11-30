@@ -1,0 +1,65 @@
+name: publissist
+
+# ===========================================
+# Publissist — installation sur un serveur
+# ===========================================
+# Une instance tient en quatre conteneurs et n'expose qu'un port : celui du back-office, qui sert
+# l'interface et relaie `/api/` vers l'API. Le reverse proxy du serveur (Traefik, Caddy, nginx,
+# celui d'un panneau d'hébergement…) y fait pointer le domaine de l'instance, en HTTPS.
+#
+# Les réglages se lisent dans `.env`, à côté de ce fichier (modèle : `.env.example`).
+
+x-backend: &backend
+  image: ${PUBLISSIST_REGISTRY:-hub.rahona.app:8443/publissist}/backend:${PUBLISSIST_VERSION:-latest}
+  restart: unless-stopped
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: postgresql://publissist:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis}@postgres:5432/publissist
+  depends_on:
+    postgres:
+      condition: service_healthy
+  networks:
+    - publissist
+
+services:
+  backoffice:
+    image: ${PUBLISSIST_REGISTRY:-hub.rahona.app:8443/publissist}/backoffice:${PUBLISSIST_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://api:3000
+    ports:
+      - '${PUBLISSIST_BIND:-127.0.0.1}:${PUBLISSIST_PORT:-8080}:80'
+    networks:
+      - publissist
+
+  # L'API et le worker partagent une image. Chacun applique les migrations en attente à son
+  # démarrage ; un verrou les départage.
+  api:
+    <<: *backend
+
+  worker:
+    <<: *backend
+    command: ['node', '--enable-source-maps', 'dist/worker.js']
+
+  postgres:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: publissist
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis}
+      POSTGRES_DB: publissist
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U publissist -d publissist']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - publissist
+
+networks:
+  publissist:
+
+volumes:
+  postgres_data:
