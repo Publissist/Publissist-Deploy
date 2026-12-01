@@ -1,6 +1,17 @@
-# Publissist-Deploy
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Publissist/.github/main/profile/assets/logo-dark.svg" />
+    <img src="https://raw.githubusercontent.com/Publissist/.github/main/profile/assets/logo.svg" alt="Publissist" width="320" />
+  </picture>
+</p>
+
+<h1 align="center">Publissist-Deploy</h1>
+
+<p align="center"><strong>Installer Publissist sur un serveur</strong></p>
 
 Ce qu'il faut pour installer Publissist sur un serveur : un fichier Compose, ses réglages, et la marche à suivre. Aucun code source n'est nécessaire : le serveur tire des images déjà construites.
+
+Publissist rédige, planifie et publie sur les réseaux sociaux d'une marque, mesure les résultats et aide à répondre aux commentaires. Une instance installée ici appartient à son client : ses données restent sur son serveur.
 
 ---
 
