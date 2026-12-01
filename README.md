@@ -64,7 +64,9 @@ Reste à faire pointer le domaine de l'instance sur le back-office. Deux cas, se
 | Reverse proxy | Réglage |
 |---------------|---------|
 | Caddy | `publissist.exemple.fr { reverse_proxy 127.0.0.1:8080 }` |
-| nginx | `location / { proxy_pass http://127.0.0.1:8080; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; }` |
+| nginx | `location / { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection $connection_upgrade; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; proxy_read_timeout 1h; }`, avec dans `http { }` : `map $http_upgrade $connection_upgrade { default upgrade; '' close; }` |
+
+Les notifications arrivent en temps réel par un WebSocket (`/api/notifications/socket`) : le reverse proxy doit relayer la mise à niveau de la connexion. Caddy et Traefik le font d'eux-mêmes ; nginx demande les en-têtes ci-dessus.
 
 **En conteneur (Traefik, ou un panneau d'hébergement qui le pilote : Dokploy, Coolify, Portainer).** Aucun port ne se publie : retirer `COMPOSE_FILE`, `PUBLISSIST_BIND` et `PUBLISSIST_PORT` de `.env`, et donner au reverse proxy le domaine de l'instance, vers le service `backoffice`, port `80`. Un panneau d'hébergement prend `compose.yml` tel quel et rattache lui-même le service à son réseau.
 
@@ -75,6 +77,8 @@ Reste à faire pointer le domaine de l'instance sur le back-office. Deux cas, se
 À la première visite de l'instance, l'assistant de mise en route crée le compte du propriétaire, sa première organisation et son premier projet. Il ne s'ouvre qu'une fois : dès qu'un compte existe, on rejoint l'instance sur invitation d'un administrateur.
 
 Les propriétaires et les administrateurs activent la double authentification (application TOTP) avant d'aller plus loin.
+
+Ce compte administre aussi l'instance : ses **Paramètres** (en bas de la navigation) disent qui l'administre et règlent l'envoi des e-mails. Sans serveur SMTP, les notifications restent dans la cloche du back-office ; avec, chaque compte choisit ce qu'il reçoit aussi par e-mail. Le serveur s'y renseigne (hôte, port, chiffrement, identifiant), et un essai d'envoi dit aussitôt si le réglage est juste.
 
 ---
 
