@@ -20,7 +20,7 @@ Publissist rédige, planifie et publie sur les réseaux sociaux d'une marque, me
 | Conteneur | Rôle | Exposé |
 |-----------|------|--------|
 | `backoffice` | L'interface, et le relais de `/api/` vers l'API | oui, par le reverse proxy du serveur |
-| `api` | L'API | non |
+| `api` | L'API ; les médias des publications dans le volume `media_data`, sauf stockage S3 | non |
 | `worker` | Les tâches de fond | non |
 | `postgres` | La base de l'instance, dans le volume `postgres_data` | non |
 
@@ -98,11 +98,12 @@ Pour rester sur une version choisie, donner son numéro à `PUBLISSIST_VERSION` 
 
 ## Sauvegarder
 
-Toutes les données de l'instance sont dans la base. Une sauvegarde est un export de cette base :
+Les données de l'instance sont dans la base, et les médias des publications dans le volume `media_data` (ou dans le stockage S3, s'il est réglé : on le sauvegarde alors chez son fournisseur). Une sauvegarde est un export de la base, et une archive des médias :
 
 ```bash
 docker compose exec -T postgres pg_dump -U publissist -d publissist --format=custom --no-owner --no-acl \
   | gzip > publissist-$(date +%F).dump.gz
+docker compose exec -T api tar -czf - -C /data/media . > publissist-media-$(date +%F).tar.gz
 ```
 
 À lancer chaque nuit (tâche planifiée du serveur, ou sauvegarde de base de votre panneau d'hébergement : base `publissist`, utilisateur `publissist`, service `postgres`), et à copier hors du serveur. Une sauvegarde gardée sur le seul serveur protège d'une erreur, pas de la perte du serveur.
@@ -116,6 +117,7 @@ docker compose stop api worker backoffice
 docker compose exec -T postgres dropdb -U publissist --if-exists publissist
 docker compose exec -T postgres createdb -U publissist publissist
 gunzip -c publissist-AAAA-MM-JJ.dump.gz | docker compose exec -T postgres pg_restore -U publissist -d publissist --no-owner --no-acl
+docker compose run --rm -T --no-deps --entrypoint tar api -xzf - -C /data/media < publissist-media-AAAA-MM-JJ.tar.gz
 docker compose up -d
 ```
 
@@ -134,6 +136,10 @@ L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'a
 | `INSTANCE_SECRET` | **oui** | — | Clé de l'instance, 32 caractères au moins : elle chiffre les secrets gardés en base. À sauvegarder avec la base ; la perdre oblige chaque membre à réactiver sa double authentification |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | non | — | Connexion par Google : client OAuth « Application Web », URI de redirection `<PUBLIC_URL>/api/auth/oauth/google/callback` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | non | — | Connexion par GitHub : OAuth App, URL de rappel `<PUBLIC_URL>/api/auth/oauth/github/callback` |
+| `MEDIA_MAX_IMAGE_MB`, `MEDIA_MAX_VIDEO_MB` | non | `25`, `250` | Taille maximale d'une image et d'une vidéo envoyées, en Mo |
+| `MEDIA_S3_ENDPOINT`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` | non | — | Un stockage S3-compatible pour les médias, les quatre ensemble ; sans eux, les médias restent dans le volume `media_data` |
+| `MEDIA_S3_REGION` | non | `auto` | Région du stockage S3 |
+| `MEDIA_S3_FORCE_PATH_STYLE` | non | `true` | Adresses « path-style » (`<adresse>/<seau>/<clé>`), qu'attendent MinIO et la plupart des services compatibles |
 | `PUBLISSIST_VERSION` | non | `latest` | Version des images |
 | `COMPOSE_FILE` | non | `compose.yml` | `compose.yml:compose.port.yml` pour publier le back-office sur un port du serveur |
 | `PUBLISSIST_BIND` | non | `127.0.0.1` | Avec `compose.port.yml` : adresse du serveur où le back-office écoute |
