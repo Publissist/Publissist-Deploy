@@ -4,8 +4,9 @@ name: publissist
 # Publissist — installation sur un serveur
 # ===========================================
 # Une instance tient en quatre conteneurs et n'expose qu'un service : le back-office, qui sert
-# l'interface et relaie `/api/` vers l'API. Le reverse proxy du serveur y fait pointer le domaine
-# de l'instance, en HTTPS.
+# l'interface et relaie `/api/` vers l'API. Il répond sur plusieurs adresses : l'adresse centrale
+# (`PUBLIC_URL`) et celle de chaque organisation, `<sous-domaine>.<ORGANIZATIONS_DOMAIN>`. Le
+# reverse proxy du serveur fait pointer l'une et les autres vers lui, en HTTPS.
 #
 # Ce fichier ne publie aucun port : un reverse proxy en conteneur (Traefik, ou le panneau
 # d'hébergement qui le pilote) joint le service `backoffice` sur le port 80 par son réseau. Pour
@@ -23,6 +24,7 @@ x-backend: &backend
     NODE_ENV: production
     DATABASE_URL: postgresql://publissist:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis}@postgres:5432/publissist
     PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL est requis}
+    ORGANIZATIONS_DOMAIN: ${ORGANIZATIONS_DOMAIN:?ORGANIZATIONS_DOMAIN est requis}
     INSTANCE_SECRET: ${INSTANCE_SECRET:?INSTANCE_SECRET est requis}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -53,6 +55,19 @@ services:
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://api:3000
+    # Les adresses des organisations, pour un Traefik en conteneur (celui de Dokploy) : toute
+    # étiquette `<sous-domaine>.<ORGANIZATIONS_DOMAIN>` mène ici. Priorité la plus basse : un nom
+    # déclaré ailleurs (l'adresse centrale, l'admin) passe avant. Sans Traefik, ces étiquettes ne
+    # font rien ; un autre reverse proxy fait pointer `*.<ORGANIZATIONS_DOMAIN>` sur le port 80.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-dokploy-network}
+      - 'traefik.http.routers.publissist-organizations.rule=HostRegexp(`^[a-z0-9-]+\.${ORGANIZATIONS_DOMAIN}$$`)'
+      - traefik.http.routers.publissist-organizations.priority=1
+      - traefik.http.routers.publissist-organizations.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.publissist-organizations.tls=true
+      - traefik.http.routers.publissist-organizations.service=publissist-organizations
+      - traefik.http.services.publissist-organizations.loadbalancer.server.port=80
     networks:
       - publissist
 

@@ -24,14 +24,14 @@ Publissist rédige, planifie et publie sur les réseaux sociaux d'une marque, me
 | `worker` | Les tâches de fond | non |
 | `postgres` | La base de l'instance, dans le volume `postgres_data` | non |
 
-Une instance n'a qu'un domaine. Le navigateur ne parle qu'au back-office, qui relaie vers l'API : il n'y a ni second domaine ni réglage CORS.
+Une instance répond sur son adresse centrale (`app.exemple.fr` : connexion, compte, liste des organisations) et sur celle de chaque organisation (`<sous-domaine>.exemple.fr`). Toutes mènent au back-office, qui relaie vers l'API : la page ne parle qu'à sa propre origine, sans réglage CORS.
 
 ---
 
 ## Ce qu'il faut sur le serveur
 
 - Docker et son extension Compose.
-- Un nom de domaine pour l'instance, en HTTPS, servi par un reverse proxy : celui du serveur (Traefik, Caddy, nginx) ou celui d'un panneau d'hébergement. Les réseaux sociaux téléchargent les images d'un post depuis cette adresse : elle doit être publique.
+- Un domaine pour l'instance, en HTTPS, servi par un reverse proxy : celui du serveur (Traefik, Caddy, nginx) ou celui d'un panneau d'hébergement. Le DNS y fait pointer l'adresse centrale et un joker (`*.exemple.fr`), avec un certificat qui couvre le joker. Les réseaux sociaux téléchargent les images d'un post depuis ces adresses : elles doivent être publiques.
 - Les identifiants du registre d'images, remis avec l'accès à Publissist.
 
 ---
@@ -46,7 +46,8 @@ docker login hub.rahona.app:8443
 cp .env.example .env
 #    puis renseigner dans .env :
 #    - POSTGRES_PASSWORD et INSTANCE_SECRET, chacun engendré par openssl rand -hex 32 ;
-#    - PUBLIC_URL, l'adresse de l'instance (https://publissist.example.org)
+#    - PUBLIC_URL, l'adresse centrale (https://app.exemple.fr) ;
+#    - ORGANIZATIONS_DOMAIN, le domaine des organisations (exemple.fr)
 
 # 3. Démarrer
 docker compose up -d
@@ -57,18 +58,18 @@ curl http://127.0.0.1:8080/health        # le back-office répond, et dit sa ver
 curl http://127.0.0.1:8080/api/status    # l'API répond, et dit si elle joint sa base
 ```
 
-Reste à faire pointer le domaine de l'instance sur le back-office. Deux cas, selon le reverse proxy du serveur :
+Reste à faire pointer l'adresse centrale et le joker sur le back-office. Deux cas, selon le reverse proxy du serveur :
 
 **Installé sur le serveur lui-même (Caddy, nginx).** `.env.example` est réglé pour ce cas : `COMPOSE_FILE` y ajoute `compose.port.yml`, qui publie le back-office sur `127.0.0.1:8080`.
 
 | Reverse proxy | Réglage |
 |---------------|---------|
-| Caddy | `publissist.exemple.fr { reverse_proxy 127.0.0.1:8080 }` |
+| Caddy | `app.exemple.fr, *.exemple.fr { reverse_proxy 127.0.0.1:8080 }` (le certificat du joker demande le défi DNS de Caddy) |
 | nginx | `location / { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection $connection_upgrade; proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme; proxy_read_timeout 1h; }`, avec dans `http { }` : `map $http_upgrade $connection_upgrade { default upgrade; '' close; }` |
 
 Les notifications arrivent en temps réel par un WebSocket (`/api/notifications/socket`) : le reverse proxy doit relayer la mise à niveau de la connexion. Caddy et Traefik le font d'eux-mêmes ; nginx demande les en-têtes ci-dessus.
 
-**En conteneur (Traefik, ou un panneau d'hébergement qui le pilote : Dokploy, Coolify, Portainer).** Aucun port ne se publie : retirer `COMPOSE_FILE`, `PUBLISSIST_BIND` et `PUBLISSIST_PORT` de `.env`, et donner au reverse proxy le domaine de l'instance, vers le service `backoffice`, port `80`. Un panneau d'hébergement prend `compose.yml` tel quel et rattache lui-même le service à son réseau.
+**En conteneur (Traefik, ou un panneau d'hébergement qui le pilote : Dokploy, Coolify, Portainer).** Aucun port ne se publie : retirer `COMPOSE_FILE`, `PUBLISSIST_BIND` et `PUBLISSIST_PORT` de `.env`, et donner au reverse proxy l'adresse centrale, vers le service `backoffice`, port `80`. Le joker passe par les étiquettes Traefik du service `backoffice` (`HostRegexp`, priorité la plus basse), que `TRAEFIK_NETWORK` (`dokploy-network` par défaut) et `TRAEFIK_ENTRYPOINT` (`websecure`) ajustent. Un panneau d'hébergement prend `compose.yml` tel quel et rattache lui-même le service à son réseau.
 
 ---
 
@@ -132,7 +133,8 @@ L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'a
 | Variable | Requise | Défaut | Rôle |
 |----------|---------|--------|------|
 | `POSTGRES_PASSWORD` | **oui** | — | Mot de passe de la base |
-| `PUBLIC_URL` | **oui** | — | Adresse publique de l'instance, sans barre finale : base des liens d'invitation et des retours de Google et GitHub, seule origine admise pour les requêtes qui écrivent |
+| `PUBLIC_URL` | **oui** | — | Adresse centrale, sans barre finale : connexion, compte, liste des organisations, base des liens d'invitation et des retours de Google et GitHub |
+| `ORGANIZATIONS_DOMAIN` | **oui** | — | Domaine des adresses des organisations, `<sous-domaine>.<domaine>`, au schéma et au port de `PUBLIC_URL` |
 | `INSTANCE_SECRET` | **oui** | — | Clé de l'instance, 32 caractères au moins : elle chiffre les secrets gardés en base. À sauvegarder avec la base ; la perdre oblige chaque membre à réactiver sa double authentification |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | non | — | Connexion par Google : client OAuth « Application Web », URI de redirection `<PUBLIC_URL>/api/auth/oauth/google/callback` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | non | — | Connexion par GitHub : OAuth App, URL de rappel `<PUBLIC_URL>/api/auth/oauth/github/callback` |
@@ -145,3 +147,5 @@ L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'a
 | `PUBLISSIST_BIND` | non | `127.0.0.1` | Avec `compose.port.yml` : adresse du serveur où le back-office écoute |
 | `PUBLISSIST_PORT` | non | `8080` | Avec `compose.port.yml` : port du serveur où le back-office écoute |
 | `PUBLISSIST_REGISTRY` | non | `hub.rahona.app:8443/publissist` | Registre d'images |
+| `TRAEFIK_NETWORK` | non | `dokploy-network` | Avec un Traefik en conteneur : réseau par lequel il joint le back-office |
+| `TRAEFIK_ENTRYPOINT` | non | `websecure` | Avec un Traefik en conteneur : point d'entrée HTTPS du routeur des organisations |
