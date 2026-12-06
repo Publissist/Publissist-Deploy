@@ -25,6 +25,9 @@ x-backend: &backend
     DATABASE_URL: postgresql://publissist:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD est requis}@postgres:5432/publissist
     PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL est requis}
     ORGANIZATIONS_DOMAIN: ${ORGANIZATIONS_DOMAIN:?ORGANIZATIONS_DOMAIN est requis}
+    # Les domaines des clients, par Cloudflare for SaaS, facultatifs : les deux, ou aucun.
+    CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
     INSTANCE_SECRET: ${INSTANCE_SECRET:?INSTANCE_SECRET est requis}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -55,18 +58,26 @@ services:
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://api:3000
-    # Les adresses des organisations, pour un Traefik en conteneur (celui de Dokploy) : toute
-    # étiquette `<sous-domaine>.<ORGANIZATIONS_DOMAIN>` mène ici. Priorité la plus basse : un nom
-    # déclaré ailleurs (l'adresse centrale, l'admin) passe avant. Sans Traefik, ces étiquettes ne
-    # font rien ; un autre reverse proxy fait pointer `*.<ORGANIZATIONS_DOMAIN>` sur le port 80.
+    # Les adresses des organisations et les domaines des clients, pour un Traefik en conteneur
+    # (celui de Dokploy). Toute étiquette `<sous-domaine>.<ORGANIZATIONS_DOMAIN>` mène ici
+    # (priorité 2) ; puis tout autre hôte (priorité 1, la plus basse) : les domaines des clients,
+    # que Cloudflare for SaaS envoie à l'origine de repli avec l'hôte du client, et que l'API
+    # reconnaît ou refuse. Un nom déclaré ailleurs (l'adresse centrale, l'admin) passe avant les
+    # deux. Sans Traefik, ces étiquettes ne font rien ; un autre reverse proxy fait pointer
+    # `*.<ORGANIZATIONS_DOMAIN>` et l'origine de repli sur le port 80.
     labels:
       - traefik.enable=true
       - traefik.docker.network=${TRAEFIK_NETWORK:-dokploy-network}
       - 'traefik.http.routers.publissist-organizations.rule=HostRegexp(`^[a-z0-9-]+\.${ORGANIZATIONS_DOMAIN}$$`)'
-      - traefik.http.routers.publissist-organizations.priority=1
+      - traefik.http.routers.publissist-organizations.priority=2
       - traefik.http.routers.publissist-organizations.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
       - traefik.http.routers.publissist-organizations.tls=true
       - traefik.http.routers.publissist-organizations.service=publissist-organizations
+      - 'traefik.http.routers.publissist-custom-domains.rule=HostRegexp(`.+`)'
+      - traefik.http.routers.publissist-custom-domains.priority=1
+      - traefik.http.routers.publissist-custom-domains.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.publissist-custom-domains.tls=true
+      - traefik.http.routers.publissist-custom-domains.service=publissist-organizations
       - traefik.http.services.publissist-organizations.loadbalancer.server.port=80
     networks:
       - publissist
