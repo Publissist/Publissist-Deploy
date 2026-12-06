@@ -135,6 +135,7 @@ L'API et le worker appliquent au démarrage les migrations que la sauvegarde n'a
 | `POSTGRES_PASSWORD` | **oui** | — | Mot de passe de la base |
 | `PUBLIC_URL` | **oui** | — | Adresse centrale, sans barre finale : connexion, compte, liste des organisations, base des liens d'invitation et des retours de Google et GitHub |
 | `ORGANIZATIONS_DOMAIN` | **oui** | — | Domaine des adresses des organisations, `<sous-domaine>.<domaine>`, au schéma et au port de `PUBLIC_URL` |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` | non | — | Domaines des clients par Cloudflare for SaaS : jeton limité à la zone (« SSL and Certificates: Edit ») et sa zone ; les deux, ou aucun. Les clients font pointer un CNAME vers `clients.<ORGANIZATIONS_DOMAIN>` |
 | `INSTANCE_SECRET` | **oui** | — | Clé de l'instance, 32 caractères au moins : elle chiffre les secrets gardés en base. À sauvegarder avec la base ; la perdre oblige chaque membre à réactiver sa double authentification |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | non | — | Connexion par Google : client OAuth « Application Web », URI de redirection `<PUBLIC_URL>/api/auth/oauth/google/callback` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | non | — | Connexion par GitHub : OAuth App, URL de rappel `<PUBLIC_URL>/api/auth/oauth/github/callback` |
